@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room weather log</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  .box { height: 280px; margin-bottom: 2rem; }
+</style>
+</head>
+<body>
+<h1>Room weather log</h1>
+<p id="status">Loading...</p>
+<div class="box"><canvas id="p"></canvas></div>
+<div class="box"><canvas id="t"></canvas></div>
+<div class="box"><canvas id="h"></canvas></div>
+<script>
+// ---- EDIT THESE ----
+const OWNER = "SeasonalError";
+const REPO = "weather-logger";
+
+const num = v => (v ? Number(v) : null);
+
+function draw(id, label, rows, column, colour) {
+  new Chart(document.getElementById(id), {
+    type: "line",
+    data: {
+      labels: rows.map(r => r[0].slice(5, 16)),
+      datasets: [{ label, data: rows.map(r => num(r[column])),
+                   borderColor: colour, borderWidth: 1.5, pointRadius: 0 }]
+    },
+    options: { maintainAspectRatio: false, animation: false,
+               scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+  });
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/data`);
+  if (!res.ok) {
+    status.textContent = `No data yet, or GitHub refused the request (${res.status}).`;
+    return;
+  }
+  const files = await res.json();
+  const texts = await Promise.all(files.map(f => fetch(f.download_url).then(r => r.text())));
+  const rows = texts.join("\n").split("\n")
+    .map(line => line.trim().split(","))
+    .filter(r => r.length === 5)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  if (!rows.length) { status.textContent = "No rows yet."; return; }
+  status.textContent = `${rows.length} readings. Latest: ${rows[rows.length - 1][0]} IST`;
+  draw("p", "Pressure (hPa)", rows, 1, "#1f77b4");
+  draw("t", "Temperature, DHT11 (°C)", rows, 3, "#d62728");
+  draw("h", "Humidity (%)", rows, 4, "#2ca02c");
+}
+load().catch(e => { document.getElementById("status").textContent = "Error: " + e.message; });
+</script>
+</body>
+</html>
